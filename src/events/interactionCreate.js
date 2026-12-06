@@ -32,8 +32,11 @@ export default {
         return;
       }
 
-      if (interaction.isButton()) {
-        const handler = interaction.client.buttons.get(interaction.customId);
+      if (interaction.isButton() || interaction.isStringSelectMenu()) {
+        // Exact match first; stateful components encode data as "prefix|a|b".
+        const handler =
+          interaction.client.buttons.get(interaction.customId) ??
+          interaction.client.buttons.get(interaction.customId.split("|")[0]);
         if (!handler) {
           return safeErrorReply(interaction, "This button is no longer active. Run `/play` again.");
         }

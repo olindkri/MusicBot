@@ -24,7 +24,15 @@ for (const file of files) {
 
 const rest = new REST({ version: "10" }).setToken(TOKEN);
 
-console.log(`[deploy] Registering ${payload.length} global commands...`);
-const result = await rest.put(Routes.applicationCommands(CLIENT_ID), { body: payload });
-console.log(`[deploy] Done. Discord returned ${Array.isArray(result) ? result.length : 0} commands.`);
-console.log("[deploy] Note: global commands can take up to 1 hour to propagate to all servers.");
+// Register per server: server commands show up instantly, whereas global ones
+// can take up to an hour and Discord clients cache them. New servers get their
+// commands automatically via the guildCreate event.
+const guilds = await rest.get(Routes.userGuilds());
+for (const g of guilds) {
+  const res = await rest.put(Routes.applicationGuildCommands(CLIENT_ID, g.id), { body: payload });
+  console.log(`[deploy] ${g.name}: ${res.length} commands registered`);
+}
+
+// Drop the global copies so each command appears only once.
+await rest.put(Routes.applicationCommands(CLIENT_ID), { body: [] });
+console.log("[deploy] Cleared global commands (per-server commands are used instead).");

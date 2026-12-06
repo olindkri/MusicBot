@@ -1,5 +1,5 @@
 import { ensureSameVoice } from "../util/permissions.js";
-import { buildNowPlayingRow } from "../components/nowPlayingCard.js";
+import { refreshNowPlayingCard } from "../lavalink.js";
 import { replyError } from "../util/replies.js";
 
 export default {
@@ -12,6 +12,9 @@ export default {
     if (player.paused) await player.resume();
     else await player.pause();
 
-    await interaction.update({ components: [buildNowPlayingRow(player)] });
+    // Acknowledge the click, then repaint the card so the PAUSED tag, frozen
+    // bar and button label update immediately (the ticker handles the rest).
+    await interaction.deferUpdate();
+    await refreshNowPlayingCard(interaction.client, player);
   },
 };

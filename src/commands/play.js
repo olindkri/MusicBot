@@ -4,8 +4,8 @@ import { errorEmbed, infoEmbed } from "../util/embeds.js";
 import { formatDuration } from "../util/formatDuration.js";
 import { scheduleDelete } from "../util/replies.js";
 import { parseSpotifyUrl, fetchSpotifyPlaylist, fetchSpotifyAlbum } from "../util/spotify.js";
-import { randomIntroQuery } from "../util/intros.js";
-import { refreshNowPlayingRow } from "../lavalink.js";
+import { prependIntro } from "../util/playback.js";
+import { syncCardAfterQueue } from "../lavalink.js";
 
 const SEARCH_CHUNK_SIZE = 10;
 
@@ -21,16 +21,6 @@ async function resolveSpotifyBundle(player, requester, trackUrls) {
     }
   }
   return tracks;
-}
-
-async function prependIntro(player, requester) {
-  try {
-    const result = await player.search({ query: randomIntroQuery() }, requester);
-    const intro = result?.tracks?.[0];
-    if (intro) player.queue.tracks.unshift(intro);
-  } catch (err) {
-    console.warn("[/play] could not load intro:", err.message);
-  }
 }
 
 export default {
@@ -84,7 +74,7 @@ export default {
           if (justJoining) await new Promise((r) => setTimeout(r, 1000));
           await player.play();
         }
-        await refreshNowPlayingRow(interaction.client, player);
+        await syncCardAfterQueue(interaction.client, player, wasIdle);
         const name = lavaResult.playlist?.name ?? "Spotify playlist";
         await interaction.editReply({
           embeds: [infoEmbed(`Queued **${lavaResult.tracks.length}** tracks from **${name}**.`)],
@@ -126,7 +116,7 @@ export default {
         if (justJoining) await new Promise((r) => setTimeout(r, 1000));
         await player.play();
       }
-      await refreshNowPlayingRow(interaction.client, player);
+      await syncCardAfterQueue(interaction.client, player, wasIdle);
 
       await interaction.editReply({
         embeds: [infoEmbed(`Queued **${tracks.length}** tracks from **${bundle.name}**.`)],
@@ -164,7 +154,7 @@ export default {
       if (justJoining) await new Promise((r) => setTimeout(r, 1000));
       await player.play();
     }
-    await refreshNowPlayingRow(interaction.client, player);
+    await syncCardAfterQueue(interaction.client, player, wasIdle);
 
     if (isPlaylist) {
       const name = result.playlist?.name ?? "Playlist";
@@ -172,10 +162,10 @@ export default {
         embeds: [infoEmbed(`Queued **${result.tracks.length}** tracks from **${name}**.`)],
       });
     } else if (wasIdle) {
-      const t = result.tracks[0].info;
-      await interaction.editReply({
-        embeds: [infoEmbed(`Playing **${t.title}** (${formatDuration(t.duration)})`)],
-      });
+      // The now-playing card appears on its own the moment the track starts,
+      // so a "Playing X" reply is redundant - just clear the deferred reply.
+      await interaction.deleteReply().catch(() => {});
+      return;
     } else {
       const t = result.tracks[0].info;
       await interaction.editReply({

@@ -14,6 +14,11 @@ services:
       - ./lavalink/application.yml:/opt/Lavalink/application.yml:ro
       - ./lavalink/plugins:/opt/Lavalink/plugins
       - ./assets/intros:/opt/Lavalink/intros:ro
+    # Public DNS so the bot doesn't depend on the host's Tailscale/router DNS,
+    # which broke for ~11 days in Oct 2026 and left the bot unable to reconnect.
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     networks:
       - musicbot
 
@@ -24,6 +29,11 @@ services:
     depends_on:
       - lavalink
     env_file: .env
+    volumes:
+      - ./data:/app/data   # persisted play history (/history)
+    dns:                   # see the lavalink service
+      - 1.1.1.1
+      - 8.8.8.8
     networks:
       - musicbot
 

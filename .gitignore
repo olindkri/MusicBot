@@ -5,3 +5,6 @@ lavalink/plugins/
 lavalink/logs/
 *.log
 .DS_Store
+data/
+# personal mascot photos stay local (repo is public)
+src/assets/faces/

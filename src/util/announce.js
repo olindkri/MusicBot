@@ -40,6 +40,13 @@ const ANNOUNCEMENTS = {
   },
 };
 
+// Titles of the "we're down" announcements, used to find and delete them once
+// the bot is healthy again (survives a full restart — no id persistence needed).
+const DOWNTIME_TITLES = new Set([
+  ANNOUNCEMENTS.shutdown.en.title,
+  ANNOUNCEMENTS.audioDown.en.title,
+]);
+
 function buildEmbed(key) {
   const a = ANNOUNCEMENTS[key];
   return new EmbedBuilder()
@@ -83,7 +90,9 @@ function resolveChannel(guild) {
     .first() ?? null;
 }
 
-export async function announce(client, key) {
+// key: "shutdown" | "audioDown" | "back"
+// opts.autoDeleteMs: if set, the posted messages self-delete after that delay.
+export async function announce(client, key, { autoDeleteMs = 0 } = {}) {
   if (!ANNOUNCEMENTS[key]) throw new Error(`Unknown announcement: ${key}`);
   const embed = buildEmbed(key);
 
@@ -94,11 +103,48 @@ export async function announce(client, key) {
       return;
     }
     try {
-      await channel.send({ embeds: [embed] });
+      const msg = await channel.send({ embeds: [embed] });
+      if (autoDeleteMs > 0) {
+        setTimeout(() => msg.delete().catch(() => {}), autoDeleteMs);
+      }
     } catch (err) {
       console.error(`[announce] failed in guild ${guild.id}:`, err.message);
     }
   });
 
   await Promise.allSettled(sends);
+}
+
+// Delete any lingering downtime announcements the bot posted (shutdown /
+// audioDown). Call this once the bot is healthy again — on startup (clears the
+// message left by the previous process) and on Lavalink reconnect.
+export async function clearDowntimeAnnouncements(client) {
+  const jobs = client.guilds.cache.map(async (guild) => {
+    const me = guild.members.me;
+    if (!me) return;
+    // The message could be in the configured channel, the last music channel,
+    // or the default fallback - and after a restart we no longer know which.
+    // Scan every channel the bot can post in (capped) and delete matches.
+    const channels = guild.channels.cache
+      .filter((c) => canSendIn(c, me))
+      .sort((a, b) => a.rawPosition - b.rawPosition)
+      .first(15);
+    for (const channel of channels) {
+      try {
+        const recent = await channel.messages.fetch({ limit: 20 });
+        const mine = recent.filter(
+          (m) =>
+            m.author?.id === client.user.id &&
+            m.embeds?.[0]?.title &&
+            DOWNTIME_TITLES.has(m.embeds[0].title),
+        );
+        for (const m of mine.values()) {
+          await m.delete().catch(() => {});
+        }
+      } catch {
+        // No history access here or fetch failed; skip this channel.
+      }
+    }
+  });
+  await Promise.allSettled(jobs);
 }
